@@ -137,8 +137,8 @@
 
   <!-- FOOTER -->
   <footer class="max-w-6xl mx-auto px-4 pb-4 text-xs text-slate-500">
-    Data diambil dari <code>https://sapi.dramabox.be/api</code>.  
-    Jika ada error CORS atau struktur JSON berbeda, sesuaikan fungsi <code>mapDramaData</code>, <code>mapEpisodeData</code>, dan <code>extractVideoUrl</code> di dalam script ini.
+    Data diambil dari <code>https://sapi.dramabox.be/api</code>. Jika ada error CORS atau struktur JSON berbeda, sesuaikan fungsi
+    <code>mapDramaData</code>, <code>mapEpisodeData</code>, dan <code>extractVideoUrl</code> di dalam script ini.
   </footer>
 
   <!-- SCRIPT -->
@@ -210,6 +210,16 @@
         raw.name ||
         raw.dramaName ||
         raw.drama_name ||
+        raw.bookName ||
+        raw.book_name ||
+        raw.showName ||
+        raw.show_name ||
+        raw.titleName ||
+        raw.title_name ||
+        raw.cnname ||
+        raw.cnName ||
+        raw.enname ||
+        raw.enName ||
         "Tanpa Judul";
 
       const cover =
@@ -242,10 +252,11 @@
     }
 
     function normalizeDramaListPayload(payload) {
-      // Banyak API menaruh list di field 'list' atau 'data' atau semacamnya.
+      // Kalau langsung array
       if (Array.isArray(payload)) return payload;
 
-      const candidates = [
+      // --- level 1: langsung di payload ---
+      let candidates = [
         payload.list,
         payload.data,
         payload.results,
@@ -253,12 +264,33 @@
         payload.dramaList,
         payload.records
       ];
-
       for (const c of candidates) {
         if (Array.isArray(c)) return c;
       }
 
-      // fallback: kalau objek dengan key angka
+      // --- level 2: di dalam payload.data (banyak API modelnya begini) ---
+      if (payload.data && typeof payload.data === "object") {
+        const d = payload.data;
+
+        candidates = [
+          d.list,
+          d.results,
+          d.items,
+          d.dramaList,
+          d.records,
+          d.data // kadang nested lagi
+        ];
+        for (const c of candidates) {
+          if (Array.isArray(c)) return c;
+        }
+
+        // kalau di dalam data masih objek, cek semua value di sana
+        const dValues = Object.values(d);
+        const dArrays = dValues.filter((v) => Array.isArray(v));
+        if (dArrays.length > 0) return dArrays[0];
+      }
+
+      // --- fallback: cari array di top-level payload ---
       const values = Object.values(payload);
       const arrays = values.filter((v) => Array.isArray(v));
       if (arrays.length > 0) return arrays[0];
@@ -302,20 +334,42 @@
     }
 
     function normalizeEpisodeListPayload(payload) {
+      // Kalau langsung array
       if (Array.isArray(payload)) return payload;
 
-      const candidates = [
+      // --- level 1: langsung di payload ---
+      let candidates = [
         payload.list,
         payload.chapters,
         payload.chapterList,
         payload.data,
         payload.items
       ];
-
       for (const c of candidates) {
         if (Array.isArray(c)) return c;
       }
 
+      // --- level 2: di dalam payload.data ---
+      if (payload.data && typeof payload.data === "object") {
+        const d = payload.data;
+
+        candidates = [
+          d.list,
+          d.chapters,
+          d.chapterList,
+          d.items,
+          d.data
+        ];
+        for (const c of candidates) {
+          if (Array.isArray(c)) return c;
+        }
+
+        const dValues = Object.values(d);
+        const dArrays = dValues.filter((v) => Array.isArray(v));
+        if (dArrays.length > 0) return dArrays[0];
+      }
+
+      // --- fallback ---
       const values = Object.values(payload);
       const arrays = values.filter((v) => Array.isArray(v));
       if (arrays.length > 0) return arrays[0];
@@ -617,15 +671,13 @@
       const bookId = drama.bookId;
       const chapterIndex =
         episode.chapterIndex != null ? episode.chapterIndex : index;
-      const chapterId = episode.id;
 
       playerTitleEl.textContent =
         drama.title + " – " + episode.title;
       playerInfoEl.textContent = "Memuat stream…";
 
       try {
-        // Bisa pilih: GET /watch atau POST /watch/player
-        // Di sini saya pakai POST /watch/player karena dari dokumentasi contoh tersebut.
+        // Di sini pakai POST /watch/player sesuai dokumentasi.
         const url = API_BASE + "/watch/player?lang=in";
 
         const body = {
@@ -669,7 +721,6 @@
     // -----------------------
     // EVENT LISTENER UI
     // -----------------------
-    // Tombol list (Rekomendasi, Baru, Rank)
     document.querySelectorAll(".list-btn").forEach((btn) => {
       btn.addEventListener("click", () => {
         const type = btn.getAttribute("data-list-type");
@@ -677,7 +728,6 @@
       });
     });
 
-    // Search
     searchButton.addEventListener("click", (e) => {
       e.preventDefault();
       searchDrama();
@@ -690,7 +740,6 @@
       }
     });
 
-    // Suggest (auto-complete)
     searchInput.addEventListener("input", () => {
       const val = searchInput.value.trim();
       if (suggestTimeout) {
@@ -707,7 +756,6 @@
       }
     });
 
-    // Filter Genre
     filterButton.addEventListener("click", (e) => {
       e.preventDefault();
       loadFilteredDrama();
