@@ -1,0 +1,722 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>DramaBox – Streaming Drama</title>
+  <!-- Tailwind via CDN -->
+  <script src="https://cdn.tailwindcss.com"></script>
+</head>
+<body class="bg-slate-900 text-slate-100 min-h-screen">
+  <!-- HEADER -->
+  <header class="border-b border-slate-800 bg-slate-950/80 backdrop-blur sticky top-0 z-20">
+    <div class="max-w-6xl mx-auto px-4 py-3 flex flex-col md:flex-row md:items-center md:justify-between gap-3">
+      <div class="flex items-center gap-2">
+        <div class="w-8 h-8 rounded-lg bg-emerald-500 flex items-center justify-center font-bold text-slate-900">
+          DB
+        </div>
+        <div>
+          <h1 class="text-lg md:text-xl font-semibold">DramaBox Web Player</h1>
+          <p class="text-xs text-slate-400">Rekomendasi, episode, dan streaming dari API dramabox</p>
+        </div>
+      </div>
+
+      <!-- SEARCH -->
+      <div class="w-full md:w-auto flex flex-col md:flex-row gap-2 md:items-center">
+        <div class="relative flex-1 md:min-w-[260px]">
+          <input
+            id="search-input"
+            type="text"
+            placeholder="Cari judul drama…"
+            class="w-full bg-slate-800 border border-slate-700 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500"
+          />
+          <div id="suggest-box" class="hidden absolute mt-1 w-full bg-slate-900 border border-slate-700 rounded-lg shadow-lg text-sm z-30 max-h-60 overflow-auto"></div>
+        </div>
+        <button
+          id="search-button"
+          class="px-4 py-2 text-sm rounded-lg bg-emerald-500 text-slate-900 font-medium hover:bg-emerald-400 transition"
+        >
+          Cari
+        </button>
+      </div>
+    </div>
+
+    <!-- NAV FILTER -->
+    <div class="max-w-6xl mx-auto px-4 pb-3 flex flex-wrap gap-2 text-xs">
+      <button data-list-type="foryou" class="list-btn px-3 py-1 rounded-full bg-slate-800 border border-slate-700">
+        Rekomendasi
+      </button>
+      <button data-list-type="new" class="list-btn px-3 py-1 rounded-full bg-slate-800 border border-slate-700">
+        Rilis Terbaru
+      </button>
+      <button data-list-type="rank" class="list-btn px-3 py-1 rounded-full bg-slate-800 border border-slate-700">
+        Peringkat Populer
+      </button>
+
+      <!-- Filter Genre sederhana (input angka ID genre) -->
+      <div class="flex items-center gap-2 ml-auto">
+        <input
+          id="genre-input"
+          type="text"
+          inputmode="numeric"
+          placeholder="ID Genre (misal 1357)"
+          class="w-32 bg-slate-800 border border-slate-700 rounded-lg px-2 py-1 text-xs focus:outline-none focus:ring-1 focus:ring-emerald-500"
+        />
+        <select
+          id="sort-select"
+          class="bg-slate-800 border border-slate-700 rounded-lg px-2 py-1 text-xs focus:outline-none focus:ring-1 focus:ring-emerald-500"
+        >
+          <option value="1">Sort: Naik</option>
+          <option value="-1">Sort: Turun</option>
+        </select>
+        <button
+          id="filter-button"
+          class="px-3 py-1 rounded-lg bg-slate-800 border border-emerald-500 text-xs hover:bg-slate-700"
+        >
+          Filter
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <!-- MAIN LAYOUT -->
+  <main class="max-w-6xl mx-auto px-4 py-4 grid gap-4 lg:grid-cols-[2fr,1.2fr]">
+    <!-- LEFT: DRAMA LIST -->
+    <section aria-label="Daftar drama" class="space-y-3">
+      <div class="flex items-center justify-between">
+        <h2 id="drama-section-title" class="text-lg font-semibold">Rekomendasi</h2>
+        <span id="drama-count" class="text-xs text-slate-400"></span>
+      </div>
+      <div id="drama-list" class="grid grid-cols-2 md:grid-cols-3 gap-3">
+        <!-- Kartu drama di-render via JS -->
+      </div>
+      <div id="list-empty" class="hidden text-sm text-slate-400">
+        Tidak ada data drama untuk filter/pencarian ini.
+      </div>
+    </section>
+
+    <!-- RIGHT: EPISODE + PLAYER -->
+    <section class="space-y-3">
+      <!-- PLAYER -->
+      <div class="bg-slate-950 border border-slate-800 rounded-xl overflow-hidden">
+        <div class="px-3 py-2 border-b border-slate-800 flex items-center justify-between">
+          <div>
+            <p class="text-xs text-slate-400">Sedang diputar</p>
+            <p id="player-title" class="text-sm font-medium truncate">
+              Belum ada episode dipilih
+            </p>
+          </div>
+        </div>
+        <div class="aspect-video bg-black flex items-center justify-center">
+          <video
+            id="video-element"
+            class="w-full h-full"
+            controls
+          >
+            <source id="video-source" src="" type="video/mp4" />
+            Browser Anda tidak mendukung pemutar video HTML5.
+          </video>
+        </div>
+        <div id="player-info" class="px-3 py-2 text-xs text-slate-400 h-12 overflow-y-auto"></div>
+      </div>
+
+      <!-- EPISODE LIST -->
+      <div class="bg-slate-950 border border-slate-800 rounded-xl overflow-hidden max-h-[420px] flex flex-col">
+        <div class="px-3 py-2 border-b border-slate-800 flex items-center justify-between">
+          <h3 class="text-sm font-semibold">Daftar Episode</h3>
+          <span id="episode-count" class="text-xs text-slate-400"></span>
+        </div>
+        <div id="episodes-list" class="flex-1 overflow-y-auto text-sm divide-y divide-slate-800">
+          <div class="px-3 py-2 text-xs text-slate-500">
+            Pilih salah satu drama terlebih dahulu untuk melihat list episode.
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <!-- FOOTER -->
+  <footer class="max-w-6xl mx-auto px-4 pb-4 text-xs text-slate-500">
+    Data diambil dari <code>https://sapi.dramabox.be/api</code>.  
+    Jika ada error CORS atau struktur JSON berbeda, sesuaikan fungsi <code>mapDramaData</code>, <code>mapEpisodeData</code>, dan <code>extractVideoUrl</code> di dalam script ini.
+  </footer>
+
+  <!-- SCRIPT -->
+  <script>
+    // -----------------------
+    // KONFIGURASI DASAR
+    // -----------------------
+    const API_BASE = "https://sapi.dramabox.be/api";
+
+    const dramaListEl = document.getElementById("drama-list");
+    const dramaCountEl = document.getElementById("drama-count");
+    const dramaSectionTitleEl = document.getElementById("drama-section-title");
+    const listEmptyEl = document.getElementById("list-empty");
+
+    const episodesListEl = document.getElementById("episodes-list");
+    const episodeCountEl = document.getElementById("episode-count");
+
+    const playerTitleEl = document.getElementById("player-title");
+    const playerInfoEl = document.getElementById("player-info");
+    const videoElement = document.getElementById("video-element");
+    const videoSource = document.getElementById("video-source");
+
+    const searchInput = document.getElementById("search-input");
+    const searchButton = document.getElementById("search-button");
+    const suggestBox = document.getElementById("suggest-box");
+
+    const genreInput = document.getElementById("genre-input");
+    const sortSelect = document.getElementById("sort-select");
+    const filterButton = document.getElementById("filter-button");
+
+    let currentDrama = null; // drama yang sedang dipilih
+    let suggestTimeout = null;
+
+    // -----------------------
+    // HELPER FETCH
+    // -----------------------
+    async function fetchJson(url, options = {}) {
+      try {
+        console.log("Request:", url, options);
+        const res = await fetch(url, options);
+        if (!res.ok) {
+          throw new Error("HTTP " + res.status);
+        }
+        const data = await res.json();
+        console.log("Response:", data);
+        return data;
+      } catch (err) {
+        console.error("Fetch error:", err);
+        alert("Gagal mengambil data dari API. Cek console untuk detail.");
+        throw err;
+      }
+    }
+
+    // -----------------------
+    // MAPPING DATA DRAMA
+    // -----------------------
+    function mapDramaData(raw) {
+      // SESUAIKAN BAGIAN INI DENGAN STRUKTUR JSON SESUNGGUHNYA
+      const bookId =
+        raw.bookId ||
+        raw.book_id ||
+        raw.id ||
+        raw.dramaId ||
+        raw.drama_id ||
+        null;
+
+      const title =
+        raw.title ||
+        raw.name ||
+        raw.dramaName ||
+        raw.drama_name ||
+        "Tanpa Judul";
+
+      const cover =
+        raw.cover ||
+        raw.coverUrl ||
+        raw.cover_url ||
+        raw.poster ||
+        raw.picUrl ||
+        raw.horizontalPoster ||
+        raw.verticalPoster ||
+        null;
+
+      const desc =
+        raw.intro ||
+        raw.description ||
+        raw.subTitle ||
+        raw.summary ||
+        "";
+
+      const score = raw.score || raw.rating || null;
+
+      return {
+        raw,
+        bookId,
+        title,
+        cover,
+        desc,
+        score
+      };
+    }
+
+    function normalizeDramaListPayload(payload) {
+      // Banyak API menaruh list di field 'list' atau 'data' atau semacamnya.
+      if (Array.isArray(payload)) return payload;
+
+      const candidates = [
+        payload.list,
+        payload.data,
+        payload.results,
+        payload.items,
+        payload.dramaList,
+        payload.records
+      ];
+
+      for (const c of candidates) {
+        if (Array.isArray(c)) return c;
+      }
+
+      // fallback: kalau objek dengan key angka
+      const values = Object.values(payload);
+      const arrays = values.filter((v) => Array.isArray(v));
+      if (arrays.length > 0) return arrays[0];
+
+      return [];
+    }
+
+    // -----------------------
+    // MAPPING DATA EPISODE
+    // -----------------------
+    function mapEpisodeData(raw, index) {
+      // SESUAIKAN JUGA BAGIAN INI DENGAN JSON CHAPTERS
+      const chapterIndex =
+        raw.chapterIndex != null
+          ? raw.chapterIndex
+          : raw.index != null
+          ? raw.index
+          : index;
+
+      const id =
+        raw.chapterId ||
+        raw.id ||
+        raw.chapter_id ||
+        raw.episodeId ||
+        raw.episode_id ||
+        null;
+
+      const title =
+        raw.title ||
+        raw.name ||
+        raw.chapterName ||
+        raw.episodeTitle ||
+        `Episode ${chapterIndex}`;
+
+      return {
+        raw,
+        id,
+        chapterIndex,
+        title
+      };
+    }
+
+    function normalizeEpisodeListPayload(payload) {
+      if (Array.isArray(payload)) return payload;
+
+      const candidates = [
+        payload.list,
+        payload.chapters,
+        payload.chapterList,
+        payload.data,
+        payload.items
+      ];
+
+      for (const c of candidates) {
+        if (Array.isArray(c)) return c;
+      }
+
+      const values = Object.values(payload);
+      const arrays = values.filter((v) => Array.isArray(v));
+      if (arrays.length > 0) return arrays[0];
+
+      return [];
+    }
+
+    // -----------------------
+    // EXTRACT VIDEO URL
+    // -----------------------
+    function extractVideoUrl(payload) {
+      // Cek beberapa kemungkinan nama field url
+      const candidates = [
+        payload.url,
+        payload.playUrl,
+        payload.playurl,
+        payload.videoUrl,
+        payload.video_url,
+        payload.src
+      ];
+
+      for (const c of candidates) {
+        if (typeof c === "string" && c.length > 4) return c;
+      }
+
+      if (payload.data && typeof payload.data === "object") {
+        const nested = extractVideoUrl(payload.data);
+        if (nested) return nested;
+      }
+
+      // Kalau masih tidak ada, coba cari string yang terlihat seperti URL.
+      for (const v of Object.values(payload)) {
+        if (typeof v === "string" && v.startsWith("http") && v.includes(".")) {
+          return v;
+        }
+      }
+
+      return null;
+    }
+
+    // -----------------------
+    // RENDER DRAMA LIST
+    // -----------------------
+    function renderDramaList(dramaArray, label) {
+      dramaListEl.innerHTML = "";
+      listEmptyEl.classList.add("hidden");
+
+      if (!dramaArray || dramaArray.length === 0) {
+        listEmptyEl.classList.remove("hidden");
+        dramaCountEl.textContent = "0 drama";
+        dramaSectionTitleEl.textContent = label;
+        return;
+      }
+
+      dramaSectionTitleEl.textContent = label;
+      dramaCountEl.textContent = dramaArray.length + " drama";
+
+      dramaArray.forEach((d) => {
+        const card = document.createElement("button");
+        card.className =
+          "flex flex-col bg-slate-950/80 border border-slate-800 rounded-xl overflow-hidden hover:border-emerald-500 transition text-left";
+
+        const imgWrapper = document.createElement("div");
+        imgWrapper.className = "aspect-[3/4] bg-slate-800 overflow-hidden";
+
+        const img = document.createElement("img");
+        img.loading = "lazy";
+        img.src =
+          d.cover ||
+          "https://via.placeholder.com/320x480.png?text=No+Image";
+        img.alt = d.title;
+        img.className = "w-full h-full object-cover";
+        imgWrapper.appendChild(img);
+
+        const body = document.createElement("div");
+        body.className = "p-2 flex flex-col gap-1";
+
+        const titleEl = document.createElement("p");
+        titleEl.className = "text-xs font-medium line-clamp-2";
+        titleEl.textContent = d.title;
+
+        const metaEl = document.createElement("p");
+        metaEl.className = "text-[10px] text-slate-400 line-clamp-2";
+        metaEl.textContent =
+          (d.score ? "Rating: " + d.score + " · " : "") +
+          (d.desc || "").slice(0, 80);
+
+        body.appendChild(titleEl);
+        body.appendChild(metaEl);
+
+        card.appendChild(imgWrapper);
+        card.appendChild(body);
+
+        card.addEventListener("click", () => {
+          if (!d.bookId) {
+            alert(
+              "bookId tidak ditemukan di data drama. Cek mapping mapDramaData()."
+            );
+            console.warn("Drama tanpa bookId:", d);
+            return;
+          }
+          currentDrama = d;
+          loadChapters(d);
+        });
+
+        dramaListEl.appendChild(card);
+      });
+    }
+
+    // -----------------------
+    // LOAD BERBAGAI LIST DRAMA
+    // -----------------------
+    async function loadDramaList(type) {
+      let url = "";
+      let label = "";
+
+      switch (type) {
+        case "foryou":
+          url = API_BASE + "/foryou/1?lang=in";
+          label = "Rekomendasi";
+          break;
+        case "new":
+          url = API_BASE + "/new/1?lang=in&pageSize=10";
+          label = "Rilis Terbaru";
+          break;
+        case "rank":
+          url = API_BASE + "/rank/1?lang=in";
+          label = "Peringkat Populer";
+          break;
+        default:
+          return;
+      }
+
+      const payload = await fetchJson(url);
+      const rawList = normalizeDramaListPayload(payload);
+      const dramas = rawList.map(mapDramaData);
+      renderDramaList(dramas, label);
+    }
+
+    // -----------------------
+    // FILTER / CLASSIFY
+    // -----------------------
+    async function loadFilteredDrama() {
+      const genreId = (genreInput.value || "").trim();
+      const sortVal = sortSelect.value || "1";
+
+      if (!genreId) {
+        alert("Masukkan ID Genre terlebih dahulu.");
+        return;
+      }
+
+      const url =
+        API_BASE +
+        "/classify?lang=in&pageNo=1&genre=" +
+        encodeURIComponent(genreId) +
+        "&sort=" +
+        encodeURIComponent(sortVal);
+
+      const payload = await fetchJson(url);
+      const rawList = normalizeDramaListPayload(payload);
+      const dramas = rawList.map(mapDramaData);
+      renderDramaList(dramas, "Filter Genre " + genreId);
+    }
+
+    // -----------------------
+    // SEARCH & SUGGEST
+    // -----------------------
+    async function searchDrama() {
+      const keyword = (searchInput.value || "").trim();
+      if (!keyword) return;
+
+      const url =
+        API_BASE +
+        "/search/" +
+        encodeURIComponent(keyword) +
+        "/1?lang=in";
+
+      const payload = await fetchJson(url);
+      const rawList = normalizeDramaListPayload(payload);
+      const dramas = rawList.map(mapDramaData);
+      renderDramaList(dramas, "Hasil Pencarian: " + keyword);
+    }
+
+    async function loadSuggest(keyword) {
+      if (!keyword) {
+        suggestBox.classList.add("hidden");
+        suggestBox.innerHTML = "";
+        return;
+      }
+
+      try {
+        const url =
+          API_BASE +
+          "/suggest/" +
+          encodeURIComponent(keyword) +
+          "?lang=in";
+        const payload = await fetchJson(url);
+        const list =
+          payload.list ||
+          payload.data ||
+          payload.suggests ||
+          payload.items ||
+          [];
+
+        if (!Array.isArray(list) || list.length === 0) {
+          suggestBox.classList.add("hidden");
+          suggestBox.innerHTML = "";
+          return;
+        }
+
+        suggestBox.innerHTML = "";
+        list.forEach((item) => {
+          const text =
+            typeof item === "string"
+              ? item
+              : item.keyword || item.word || item.name || "";
+          if (!text) return;
+
+          const btn = document.createElement("button");
+          btn.type = "button";
+          btn.className =
+            "w-full px-3 py-1 text-left hover:bg-slate-800 text-xs";
+          btn.textContent = text;
+          btn.addEventListener("click", () => {
+            searchInput.value = text;
+            suggestBox.classList.add("hidden");
+            suggestBox.innerHTML = "";
+            searchDrama();
+          });
+          suggestBox.appendChild(btn);
+        });
+
+        suggestBox.classList.remove("hidden");
+      } catch (err) {
+        console.error("Suggest error:", err);
+        suggestBox.classList.add("hidden");
+        suggestBox.innerHTML = "";
+      }
+    }
+
+    // -----------------------
+    // LOAD CHAPTERS / EPISODE
+    // -----------------------
+    async function loadChapters(drama) {
+      episodesListEl.innerHTML =
+        '<div class="px-3 py-2 text-xs text-slate-400">Memuat episode…</div>';
+      episodeCountEl.textContent = "";
+
+      const bookId = drama.bookId;
+      const url = API_BASE + "/chapters/" + encodeURIComponent(bookId) + "?lang=in";
+
+      const payload = await fetchJson(url);
+      const rawList = normalizeEpisodeListPayload(payload);
+      const episodes = rawList.map(mapEpisodeData);
+
+      if (!episodes.length) {
+        episodesListEl.innerHTML =
+          '<div class="px-3 py-2 text-xs text-slate-400">Episode tidak ditemukan untuk drama ini.</div>';
+        episodeCountEl.textContent = "0 episode";
+        return;
+      }
+
+      episodeCountEl.textContent = episodes.length + " episode";
+      episodesListEl.innerHTML = "";
+
+      episodes.forEach((ep, idx) => {
+        const row = document.createElement("button");
+        row.type = "button";
+        row.className =
+          "w-full px-3 py-2 flex items-center justify-between hover:bg-slate-900 text-left";
+
+        const left = document.createElement("div");
+        left.className = "flex flex-col";
+
+        const titleEl = document.createElement("span");
+        titleEl.className = "text-xs font-medium";
+        titleEl.textContent = ep.title;
+
+        const subEl = document.createElement("span");
+        subEl.className = "text-[10px] text-slate-400";
+        subEl.textContent = "Index: " + ep.chapterIndex + (ep.id ? " · ID: " + ep.id : "");
+
+        left.appendChild(titleEl);
+        left.appendChild(subEl);
+
+        row.appendChild(left);
+        episodesListEl.appendChild(row);
+
+        row.addEventListener("click", () => {
+          playEpisode(drama, ep, idx);
+        });
+      });
+    }
+
+    // -----------------------
+    // PLAY EPISODE
+    // -----------------------
+    async function playEpisode(drama, episode, index) {
+      const bookId = drama.bookId;
+      const chapterIndex =
+        episode.chapterIndex != null ? episode.chapterIndex : index;
+      const chapterId = episode.id;
+
+      playerTitleEl.textContent =
+        drama.title + " – " + episode.title;
+      playerInfoEl.textContent = "Memuat stream…";
+
+      try {
+        // Bisa pilih: GET /watch atau POST /watch/player
+        // Di sini saya pakai POST /watch/player karena dari dokumentasi contoh tersebut.
+        const url = API_BASE + "/watch/player?lang=in";
+
+        const body = {
+          bookId: String(bookId),
+          chapterIndex: Number(chapterIndex),
+          lang: "in"
+        };
+
+        const payload = await fetchJson(url, {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json"
+          },
+          body: JSON.stringify(body)
+        });
+
+        const videoUrl = extractVideoUrl(payload);
+
+        if (!videoUrl) {
+          playerInfoEl.textContent =
+            "URL video tidak ditemukan di respon API. Cek console dan sesuaikan fungsi extractVideoUrl().";
+          console.warn("Payload watch/player tanpa URL video:", payload);
+          return;
+        }
+
+        // Set video source
+        videoSource.src = videoUrl;
+        videoElement.load();
+        videoElement.play().catch((err) => {
+          console.warn("Autoplay gagal:", err);
+        });
+
+        playerInfoEl.textContent = videoUrl;
+      } catch (err) {
+        console.error("playEpisode error:", err);
+        playerInfoEl.textContent =
+          "Gagal memuat stream. Lihat console untuk detail.";
+      }
+    }
+
+    // -----------------------
+    // EVENT LISTENER UI
+    // -----------------------
+    // Tombol list (Rekomendasi, Baru, Rank)
+    document.querySelectorAll(".list-btn").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const type = btn.getAttribute("data-list-type");
+        loadDramaList(type);
+      });
+    });
+
+    // Search
+    searchButton.addEventListener("click", (e) => {
+      e.preventDefault();
+      searchDrama();
+    });
+
+    searchInput.addEventListener("keydown", (e) => {
+      if (e.key === "Enter") {
+        e.preventDefault();
+        searchDrama();
+      }
+    });
+
+    // Suggest (auto-complete)
+    searchInput.addEventListener("input", () => {
+      const val = searchInput.value.trim();
+      if (suggestTimeout) {
+        clearTimeout(suggestTimeout);
+      }
+      suggestTimeout = setTimeout(() => {
+        loadSuggest(val);
+      }, 300);
+    });
+
+    document.addEventListener("click", (e) => {
+      if (!suggestBox.contains(e.target) && e.target !== searchInput) {
+        suggestBox.classList.add("hidden");
+      }
+    });
+
+    // Filter Genre
+    filterButton.addEventListener("click", (e) => {
+      e.preventDefault();
+      loadFilteredDrama();
+    });
+
+    // -----------------------
+    // INIT: AUTLOAD REKOMENDASI
+    // -----------------------
+    loadDramaList("foryou");
+  </script>
+</body>
+</html>
